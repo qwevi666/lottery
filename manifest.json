@@ -1,0 +1,28 @@
+{
+  "name": "随机抽奖",
+  "short_name": "抽奖",
+  "description": "简洁的随机抽奖工具：自定义头像与名称，最多100人，概率自动递增",
+  "lang": "zh-CN",
+  "dir": "ltr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f4f6fa",
+  "theme_color": "#4f7cff",
+  "categories": ["utilities", "entertainment"],
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ]
+}
