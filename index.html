@@ -1,0 +1,668 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#4f7cff">
+<title>随机抽奖</title>
+
+<link rel="manifest" href="manifest.json">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="随机抽奖">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --blue: #4f7cff;
+    --blue-dark: #3f6cf5;
+    --text: #1a1d24;
+    --sub: #8b91a1;
+    --bg: #f4f6fa;
+  }
+
+  html, body { height: 100%; }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    min-height: 100dvh;
+    -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior: none;
+  }
+
+  .app {
+    max-width: 1080px;
+    margin: 0 auto;
+    height: 100vh;
+    height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    padding: 20px;
+    padding-top: calc(20px + env(safe-area-inset-top));
+    padding-bottom: calc(20px + env(safe-area-inset-bottom));
+    padding-left: calc(20px + env(safe-area-inset-left));
+    padding-right: calc(20px + env(safe-area-inset-right));
+  }
+
+  /* ===== 顶部栏 ===== */
+  header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    background: #fff;
+    padding: 14px 20px;
+    border-radius: 16px;
+    box-shadow: 0 2px 12px rgba(20, 30, 60, .05);
+    flex-shrink: 0;
+  }
+  header h1 { font-size: 17px; font-weight: 600; letter-spacing: .5px; }
+  .count {
+    font-size: 13px; color: var(--sub);
+    margin-left: auto;
+    font-variant-numeric: tabular-nums;
+  }
+  .btn-add {
+    border: none; background: var(--blue); color: #fff;
+    font-size: 13px; font-weight: 500; font-family: inherit;
+    padding: 9px 16px; border-radius: 10px;
+    cursor: pointer; transition: .2s; white-space: nowrap;
+  }
+  .btn-add:hover { background: var(--blue-dark); }
+  .btn-add:disabled { opacity: .4; cursor: not-allowed; }
+
+  /* ===== 列表网格 ===== */
+  main {
+    flex: 1;
+    overflow-y: auto;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
+    gap: 12px;
+    align-content: start;
+    padding: 2px;
+    -webkit-overflow-scrolling: touch;
+  }
+  main::-webkit-scrollbar { width: 6px; }
+  main::-webkit-scrollbar-thumb { background: #d6dae4; border-radius: 3px; }
+
+  .card {
+    position: relative;
+    background: #fff;
+    border-radius: 14px;
+    padding: 16px 12px 14px;
+    display: flex; flex-direction: column; align-items: center; gap: 10px;
+    box-shadow: 0 2px 8px rgba(20, 30, 60, .04);
+    transition: transform .2s, box-shadow .2s;
+    animation: pop .25s ease;
+  }
+  @keyframes pop { from { opacity: 0; transform: scale(.9); } to { opacity: 1; transform: scale(1); } }
+  .card:hover { transform: translateY(-3px); box-shadow: 0 8px 20px rgba(20, 30, 60, .09); }
+
+  .avatar {
+    width: 60px; height: 60px; border-radius: 50%;
+    background: linear-gradient(135deg, #e8ecf6, #dfe4f0);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 22px; font-weight: 600; color: #8b93a8;
+    overflow: hidden; flex-shrink: 0;
+  }
+  .avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+  .name {
+    font-size: 13.5px; font-weight: 500;
+    max-width: 100%; text-align: center;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+
+  .prob {
+    font-size: 12px; font-weight: 600; color: var(--blue);
+    background: #eef3ff; padding: 3px 10px; border-radius: 20px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .del {
+    position: absolute; top: 6px; right: 6px;
+    width: 22px; height: 22px; padding: 0;
+    border: none; border-radius: 50%;
+    background: #f0f2f7; color: #9aa1b2;
+    font-size: 14px; line-height: 1;
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer; opacity: 0; transition: .15s;
+  }
+  .card:hover .del { opacity: 1; }
+  .del:hover { background: #ff5a5a; color: #fff; }
+  @media (hover: none) { .del { opacity: 1; } }
+
+  .empty {
+    grid-column: 1 / -1;
+    text-align: center; padding: 80px 20px;
+    color: var(--sub); font-size: 15px; line-height: 2;
+  }
+  .empty span { font-size: 13px; opacity: .75; }
+
+  /* ===== 底部 ===== */
+  footer {
+    flex-shrink: 0;
+    display: flex; flex-direction: column; align-items: center; gap: 10px;
+  }
+  .tip { font-size: 12px; color: #9aa1b2; text-align: center; }
+  #drawBtn {
+    width: 100%; max-width: 320px; height: 52px;
+    border: none; border-radius: 14px;
+    background: linear-gradient(135deg, #5c8bff, #3f6cf5);
+    color: #fff; font-size: 16px; font-weight: 600;
+    font-family: inherit; letter-spacing: 3px;
+    cursor: pointer;
+    box-shadow: 0 8px 22px rgba(79, 124, 255, .32);
+    transition: .2s;
+  }
+  #drawBtn:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 12px 28px rgba(79, 124, 255, .42); }
+  #drawBtn:active:not(:disabled) { transform: translateY(0); }
+  #drawBtn:disabled { background: #c9d2e4; box-shadow: none; cursor: not-allowed; }
+
+  /* ===== 遮罩 & 弹窗 ===== */
+  .mask {
+    position: fixed; inset: 0;
+    background: rgba(18, 24, 40, .5);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    display: flex; align-items: center; justify-content: center;
+    padding: 20px;
+    opacity: 0; visibility: hidden;
+    transition: opacity .25s, visibility .25s;
+    z-index: 100;
+  }
+  .mask.show { opacity: 1; visibility: visible; }
+
+  .modal {
+    width: 100%; max-width: 360px;
+    background: #fff; border-radius: 20px; padding: 24px;
+    transform: scale(.94) translateY(10px);
+    transition: transform .28s cubic-bezier(.2, .9, .3, 1.2);
+  }
+  .mask.show .modal { transform: scale(1) translateY(0); }
+  .modal h2 { font-size: 16px; font-weight: 600; margin-bottom: 18px; text-align: center; }
+
+  .upload {
+    width: 100px; height: 100px; margin: 0 auto 18px;
+    border-radius: 50%;
+    background: #f2f5fb;
+    border: 2px dashed #d3dae8;
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer; overflow: hidden;
+    transition: .2s; position: relative;
+  }
+  .upload:hover, .upload.drag { border-color: var(--blue); background: #eaf0ff; }
+  .upload img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .upload span { font-size: 12px; color: #9aa1b2; text-align: center; line-height: 1.4; padding: 0 10px; }
+
+  #nameInput {
+    width: 100%; height: 46px;
+    border: 1.5px solid #e3e8f2; border-radius: 12px;
+    padding: 0 14px; font-size: 16px; font-family: inherit;
+    background: #fafbfe; outline: none; transition: .2s;
+  }
+  #nameInput:focus { border-color: var(--blue); background: #fff; box-shadow: 0 0 0 3px rgba(79, 124, 255, .12); }
+  #nameInput.shake { animation: shake .35s; border-color: #ff5a5a; }
+  @keyframes shake {
+    0%, 100% { transform: translateX(0); }
+    25% { transform: translateX(-6px); }
+    75% { transform: translateX(6px); }
+  }
+
+  .modal-actions { display: flex; gap: 10px; margin-top: 18px; }
+  .modal-actions button {
+    flex: 1; height: 44px;
+    border: none; border-radius: 12px;
+    font-size: 15px; font-weight: 500; font-family: inherit;
+    cursor: pointer; transition: .2s;
+  }
+  .btn-cancel { background: #f0f2f7; color: #5a6274; }
+  .btn-cancel:hover { background: #e6e9f0; }
+  .btn-ok { background: var(--blue); color: #fff; }
+  .btn-ok:hover { background: var(--blue-dark); }
+
+  /* ===== 抽奖弹窗 ===== */
+  .draw-modal {
+    display: flex; flex-direction: column; align-items: center; gap: 20px;
+    text-align: center;
+  }
+  .roll-avatar {
+    width: 140px; height: 140px; border-radius: 50%;
+    background: linear-gradient(135deg, #e8ecf6, #dfe4f0);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 48px; font-weight: 700; color: #8b93a8;
+    overflow: hidden;
+    box-shadow: 0 0 0 6px rgba(255, 255, 255, .15), 0 12px 40px rgba(0, 0, 0, .25);
+  }
+  .roll-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+  .roll-name {
+    font-size: 22px; font-weight: 600; color: #fff;
+    letter-spacing: 1px; min-height: 34px;
+  }
+  .roll-name.win {
+    font-size: 28px;
+    background: linear-gradient(135deg, #ffd76e, #ffb238);
+    -webkit-background-clip: text; background-clip: text;
+    color: transparent;
+    animation: winPop .5s cubic-bezier(.2, .9, .3, 1.4);
+  }
+  @keyframes winPop { from { transform: scale(.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+
+  .roll-actions button {
+    height: 46px; padding: 0 40px;
+    border: none; border-radius: 12px;
+    background: #fff; color: #1a1d24;
+    font-size: 15px; font-weight: 600; font-family: inherit;
+    cursor: pointer; transition: .2s;
+  }
+  .roll-actions button:hover { background: #f0f2f7; }
+
+  @media (max-width: 560px) {
+    .app {
+      gap: 12px;
+      padding: 14px;
+      padding-top: calc(14px + env(safe-area-inset-top));
+      padding-bottom: calc(14px + env(safe-area-inset-bottom));
+      padding-left: calc(14px + env(safe-area-inset-left));
+      padding-right: calc(14px + env(safe-area-inset-right));
+    }
+    header { padding: 12px 14px; }
+    header h1 { font-size: 15px; }
+    main { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 10px; }
+    .avatar { width: 52px; height: 52px; font-size: 19px; }
+    .name { font-size: 12.5px; }
+    .roll-avatar { width: 120px; height: 120px; font-size: 42px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="app">
+  <header>
+    <h1>随机抽奖</h1>
+    <span class="count" id="count">0 / 100</span>
+    <button class="btn-add" id="addBtn">＋ 添加参与者</button>
+  </header>
+
+  <main id="grid"></main>
+
+  <footer>
+    <div class="tip">初始概率 2%，每次未中奖 +3%　|　实际中奖率 = 个人概率 ÷ 概率总和</div>
+    <button id="drawBtn" disabled>开 始 抽 奖</button>
+  </footer>
+</div>
+
+<!-- 添加参与者弹窗 -->
+<div class="mask" id="addMask">
+  <div class="modal">
+    <h2>添加参与者</h2>
+    <div class="upload" id="uploadArea">
+      <img id="previewImg" hidden alt="">
+      <span id="uploadHint">点击上传<br>头像</span>
+    </div>
+    <input type="file" id="fileInput" accept="image/*" hidden>
+    <input type="text" id="nameInput" placeholder="输入名称" maxlength="12" autocomplete="off">
+    <div class="modal-actions">
+      <button class="btn-cancel" id="cancelBtn">取消</button>
+      <button class="btn-ok" id="okBtn">添加</button>
+    </div>
+  </div>
+</div>
+
+<!-- 抽奖结果弹窗 -->
+<div class="mask" id="drawMask">
+  <div class="draw-modal">
+    <div class="roll-avatar" id="rollAvatar"></div>
+    <div class="roll-name" id="rollName"></div>
+    <div class="roll-actions" id="rollActions" hidden>
+      <button id="closeDraw">确 定</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ============ 配置 ============ */
+  const MAX = 100;
+  const BASE = 2;
+  const STEP = 3;
+  const STORAGE_KEY = 'lottery_data_v1';
+
+  /* ============ 状态 ============ */
+  let participants = [];
+  let drawing = false;
+  let pendingAvatar = null;
+
+  /* ============ DOM ============ */
+  const grid = document.getElementById('grid');
+  const countEl = document.getElementById('count');
+  const addBtn = document.getElementById('addBtn');
+  const drawBtn = document.getElementById('drawBtn');
+
+  const addMask = document.getElementById('addMask');
+  const uploadArea = document.getElementById('uploadArea');
+  const fileInput = document.getElementById('fileInput');
+  const previewImg = document.getElementById('previewImg');
+  const uploadHint = document.getElementById('uploadHint');
+  const nameInput = document.getElementById('nameInput');
+  const okBtn = document.getElementById('okBtn');
+  const cancelBtn = document.getElementById('cancelBtn');
+
+  const drawMask = document.getElementById('drawMask');
+  const rollAvatar = document.getElementById('rollAvatar');
+  const rollName = document.getElementById('rollName');
+  const rollActions = document.getElementById('rollActions');
+  const closeDraw = document.getElementById('closeDraw');
+
+  /* ============ 存储 ============ */
+  function save() {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(participants)); } catch (e) {}
+  }
+  function load() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const arr = JSON.parse(raw);
+        if (Array.isArray(arr)) {
+          participants = arr.filter(p => p && p.name).map(p => ({
+            id: p.id || genId(),
+            name: p.name,
+            avatar: p.avatar || null,
+            prob: typeof p.prob === 'number' ? p.prob : BASE
+          }));
+        }
+      }
+    } catch (e) { participants = []; }
+  }
+  function genId() {
+    return Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  }
+
+  /* ============ 头像渲染 ============ */
+  function fillAvatar(el, p) {
+    el.innerHTML = '';
+    if (p.avatar) {
+      const img = new Image();
+      img.src = p.avatar;
+      img.alt = '';
+      el.appendChild(img);
+    } else {
+      el.textContent = (p.name || '?').trim().charAt(0).toUpperCase();
+    }
+  }
+
+  /* ============ 渲染列表 ============ */
+  function render() {
+    grid.innerHTML = '';
+    countEl.textContent = participants.length + ' / ' + MAX;
+    drawBtn.disabled = participants.length === 0 || drawing;
+    addBtn.disabled = participants.length >= MAX;
+
+    if (participants.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'empty';
+      empty.innerHTML = '暂无参与者<br><span>点击右上角「添加参与者」开始吧</span>';
+      grid.appendChild(empty);
+      return;
+    }
+
+    const frag = document.createDocumentFragment();
+    participants.forEach(p => {
+      const card = document.createElement('div');
+      card.className = 'card';
+
+      const av = document.createElement('div');
+      av.className = 'avatar';
+      fillAvatar(av, p);
+      card.appendChild(av);
+
+      const name = document.createElement('div');
+      name.className = 'name';
+      name.textContent = p.name;
+      name.title = p.name;
+      card.appendChild(name);
+
+      const prob = document.createElement('div');
+      prob.className = 'prob';
+      prob.textContent = p.prob + '%';
+      card.appendChild(prob);
+
+      const del = document.createElement('button');
+      del.className = 'del';
+      del.textContent = '×';
+      del.title = '删除';
+      del.addEventListener('click', e => {
+        e.stopPropagation();
+        participants = participants.filter(x => x.id !== p.id);
+        save();
+        render();
+      });
+      card.appendChild(del);
+
+      frag.appendChild(card);
+    });
+    grid.appendChild(frag);
+  }
+
+  /* ============ 图片处理 ============ */
+  function readFile(file) {
+    return new Promise((resolve, reject) => {
+      const fr = new FileReader();
+      fr.onload = () => resolve(fr.result);
+      fr.onerror = reject;
+      fr.readAsDataURL(file);
+    });
+  }
+
+  function resizeImage(dataURL, size) {
+    return new Promise(resolve => {
+      const img = new Image();
+      img.onload = () => {
+        const s = Math.min(img.width, img.height);
+        const canvas = document.createElement('canvas');
+        canvas.width = canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 0, 0, size, size);
+        resolve(canvas.toDataURL('image/jpeg', 0.82));
+      };
+      img.onerror = () => resolve(dataURL);
+      img.src = dataURL;
+    });
+  }
+
+  async function handleFile(file) {
+    if (!file || !file.type || !file.type.startsWith('image/')) return;
+    try {
+      const raw = await readFile(file);
+      pendingAvatar = await resizeImage(raw, 160);
+      updateUploadUI();
+    } catch (e) { /* ignore */ }
+  }
+
+  function updateUploadUI() {
+    if (pendingAvatar) {
+      previewImg.src = pendingAvatar;
+      previewImg.hidden = false;
+      uploadHint.hidden = true;
+    } else {
+      previewImg.hidden = true;
+      previewImg.removeAttribute('src');
+      uploadHint.hidden = false;
+    }
+  }
+
+  /* ============ 添加弹窗 ============ */
+  function openAddModal() {
+    if (participants.length >= MAX) return;
+    pendingAvatar = null;
+    nameInput.value = '';
+    nameInput.classList.remove('shake');
+    updateUploadUI();
+    addMask.classList.add('show');
+    setTimeout(() => nameInput.focus(), 150);
+  }
+
+  function closeAddModal() {
+    addMask.classList.remove('show');
+    pendingAvatar = null;
+  }
+
+  function confirmAdd() {
+    const name = nameInput.value.trim();
+    if (!name) {
+      nameInput.classList.add('shake');
+      setTimeout(() => nameInput.classList.remove('shake'), 400);
+      nameInput.focus();
+      return;
+    }
+    if (participants.length >= MAX) return;
+
+    participants.push({
+      id: genId(),
+      name: name,
+      avatar: pendingAvatar,
+      prob: BASE
+    });
+    save();
+    render();
+    closeAddModal();
+  }
+
+  addBtn.addEventListener('click', openAddModal);
+  cancelBtn.addEventListener('click', closeAddModal);
+  okBtn.addEventListener('click', confirmAdd);
+
+  nameInput.addEventListener('keydown', e => {
+    if (e.key === 'Enter') confirmAdd();
+  });
+
+  uploadArea.addEventListener('click', () => fileInput.click());
+  fileInput.addEventListener('change', async e => {
+    await handleFile(e.target.files[0]);
+    fileInput.value = '';
+  });
+
+  uploadArea.addEventListener('dragover', e => {
+    e.preventDefault();
+    uploadArea.classList.add('drag');
+  });
+  uploadArea.addEventListener('dragleave', () => uploadArea.classList.remove('drag'));
+  uploadArea.addEventListener('drop', e => {
+    e.preventDefault();
+    uploadArea.classList.remove('drag');
+    handleFile(e.dataTransfer.files[0]);
+  });
+
+  addMask.addEventListener('click', e => {
+    if (e.target === addMask) closeAddModal();
+  });
+
+  /* ============ 抽奖核心 ============ */
+  function pickWinner() {
+    const total = participants.reduce((s, p) => s + p.prob, 0);
+    let r = Math.random() * total;
+    for (const p of participants) {
+      r -= p.prob;
+      if (r <= 0) return p;
+    }
+    return participants[participants.length - 1];
+  }
+
+  function rollAnimation(winner) {
+    return new Promise(resolve => {
+      const STEPS = 14;
+      let i = 0;
+
+      function tick() {
+        if (i >= STEPS) { resolve(); return; }
+
+        let cand = participants[Math.floor(Math.random() * participants.length)];
+        if (participants.length > 1) {
+          let guard = 0;
+          while (cand.id === winner.id && guard++ < 50) {
+            cand = participants[Math.floor(Math.random() * participants.length)];
+          }
+        }
+        fillAvatar(rollAvatar, cand);
+        rollName.textContent = cand.name;
+        rollName.classList.remove('win');
+
+        i++;
+        const t = i / STEPS;
+        setTimeout(tick, 60 + t * t * 320);
+      }
+      tick();
+    });
+  }
+
+  async function startDraw() {
+    if (drawing || participants.length === 0) return;
+    drawing = true;
+    drawBtn.disabled = true;
+
+    const winner = pickWinner();
+
+    participants.forEach(p => {
+      if (p.id === winner.id) p.prob = BASE;
+      else p.prob = p.prob + STEP;
+    });
+
+    rollActions.hidden = true;
+    rollName.classList.remove('win');
+    rollName.textContent = '抽奖中…';
+    rollAvatar.innerHTML = '';
+    drawMask.classList.add('show');
+
+    await rollAnimation(winner);
+
+    fillAvatar(rollAvatar, winner);
+    rollName.textContent = '🎉 ' + winner.name;
+    rollName.classList.add('win');
+    rollActions.hidden = false;
+
+    save();
+    render();
+  }
+
+  drawBtn.addEventListener('click', startDraw);
+
+  closeDraw.addEventListener('click', () => {
+    drawMask.classList.remove('show');
+    drawing = false;
+    render();
+  });
+
+  drawMask.addEventListener('click', e => {
+    if (e.target === drawMask && !rollActions.hidden) {
+      drawMask.classList.remove('show');
+      drawing = false;
+      render();
+    }
+  });
+
+  /* ============ 初始化 ============ */
+  load();
+  render();
+
+  /* ============ 注册 Service Worker ============ */
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('sw.js').catch(() => {});
+    });
+  }
+
+})();
+</script>
+</body>
+</html>
